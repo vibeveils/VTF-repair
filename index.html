@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>VTF repair</title>
+<meta name="claude:search" content="A tool that repairs DXT compression damage in Valve VTF textures from Source engine games. Drop in single files, many files, folders or a zip, compare before and after with a draggable divider, then download TGA, PNG or WebP images. Everything runs in the browser. Also: VTF converter, VTF to TGA, texture deblocker, DXT artifact remover.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Semi+Condensed:wght@600;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ebe8ec,#1b181d);--panel:light-dark(#fff,#272329);--ink:light-dark(#1c171e,#f1edf3);--dim:light-dark(#625a66,#aaa1af);--line:light-dark(#d3ccd6,#574e5c);--hot:light-dark(#c0009c,#ff5fe0);--on:light-dark(#fff,#22001c);--bad:light-dark(#a8201a,#ff9a8f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Barlow Semi Condensed",Barlow,sans-serif;line-height:1.05;margin:0;text-wrap:balance}
+h1{font-size:34px;font-weight:700}h2{font-size:20px;font-weight:600}
+p{margin:0}[hidden]{display:none!important}
+button,select,input{font:inherit;color:inherit}
+button,select{min-height:44px;border:1px solid var(--line);background:var(--panel);border-radius:4px;padding:0 14px;cursor:pointer}
+button:hover:not(:disabled){border-color:var(--hot)}button:disabled{opacity:.45;cursor:default}
+button.main{background:var(--hot);border-color:var(--hot);color:var(--on);font-weight:600}
+:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+.dim{color:var(--dim);font-size:14px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{display:flex;flex-wrap:wrap;align-items:center;gap:14px 28px;padding:18px 20px;max-width:1600px;margin:auto}
+header div{flex:1 1 300px}header p{margin-top:5px;max-width:62ch}
+.pick{display:flex;gap:10px;flex-wrap:wrap}
+</style>
+<header>
+  <div>
+    <h1>VTF repair</h1>
+    <p>Drop in VTF textures, a folder or a zip to clean up DXT blocking and banding. Files stay on your device.</p>
+  </div>
+  <div class="pick" style="flex:0 1 auto">
+    <button class="main" id="add">Choose VTFs or zips</button>
+    <button id="addDir">Choose folder</button>
+    <input type="file" id="files" multiple accept=".vtf,.zip,application/zip" hidden>
+    <input type="file" id="dir" webkitdirectory hidden>
+  </div>
+</header>
+
+<style>
+main{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:0;max-width:1600px;margin:auto;border-top:1px solid var(--line)}
+#view{position:relative;background:#0e0c10;height:max(420px,calc(100vh - 210px));overflow:hidden}
+#stage{position:absolute;inset:0;width:100%;height:100%;cursor:grab;touch-action:pan-y}
+#stage.pan{cursor:grabbing}#stage.zoomed{touch-action:none}
+#split{position:absolute;top:0;bottom:0;width:44px;margin-left:-22px;cursor:ew-resize;touch-action:none;background:linear-gradient(#fff,#fff) center/2px 100% no-repeat}
+#split::after{content:"";position:absolute;left:6px;top:50%;width:32px;height:32px;margin-top:-16px;border-radius:50%;background:#fff linear-gradient(90deg,#c0009c 50%,#111 50%);border:3px solid #fff}
+#split:focus-visible{outline-offset:-8px}
+.tag{position:absolute;top:12px;background:#0e0c10d9;color:#fff;padding:3px 10px;border-radius:3px;font-size:14px;font-weight:600;pointer-events:none}
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 14px;background:var(--panel);border-bottom:1px solid var(--line)}
+.bar strong{flex:1 1 180px;overflow-wrap:anywhere;font-weight:600;line-height:1.25}.bar strong span{display:block;font-weight:400}
+.bar button{padding:0;width:44px}.bar button.wide{width:auto;padding:0 12px}
+button[aria-pressed=true]{border-color:var(--hot);color:var(--hot);font-weight:600}
+#note{position:absolute;inset:auto 0 0;background:#0e0c10d9;color:#fff;padding:10px 14px;font-size:15px}
+</style>
+<main>
+  <section aria-label="Before and after">
+    <div class="bar">
+      <strong id="title"></strong>
+      <select id="which" aria-label="Frame or face" hidden></select>
+      <button class="wide" id="alphaView" aria-pressed="false" hidden>Alpha</button>
+      <button id="out" aria-label="Zoom out">−</button><button class="wide" id="fit">Fit</button><button id="in" aria-label="Zoom in">+</button>
+    </div>
+    <div id="view">
+      <canvas id="stage"></canvas>
+      <span class="tag" style="left:12px">Before</span><span class="tag" style="right:12px">After</span>
+      <div id="split" role="slider" tabindex="0" aria-label="Before and after divider" aria-valuemin="0" aria-valuemax="100"></div>
+      <p id="note" role="status" hidden></p>
+    </div>
+  </section>
+
+  <style>
+  aside{background:var(--panel);border-left:1px solid var(--line);display:flex;flex-direction:column;height:max(485px,calc(100vh - 145px))}
+  .sec{padding:16px 18px;border-bottom:1px solid var(--line);display:grid;gap:12px}
+  .seg{display:grid;grid-template-columns:repeat(3,1fr)}.seg label{position:relative;display:grid;place-items:center;min-height:44px;border:1px solid var(--line);margin-left:-1px;cursor:pointer;font-weight:500}
+  .seg input{position:absolute;opacity:0;inset:0;width:100%;height:100%;margin:0;cursor:pointer}.seg label:has(:checked){background:var(--ink);color:var(--panel)}.seg label:has(:focus-visible){outline:3px solid var(--hot);outline-offset:2px;z-index:1}
+  .row{display:flex;align-items:center;justify-content:space-between;gap:12px}.row select{max-width:210px}.row output{width:5.5em;text-align:end;font-variant-numeric:tabular-nums}
+  input[type=range]{flex:1;accent-color:var(--hot);height:44px}
+  .check{display:flex;gap:10px;align-items:center;min-height:36px;cursor:pointer}.check input{width:20px;height:20px;accent-color:var(--hot);flex:none}
+  summary{cursor:pointer;min-height:32px;font-weight:600}details[open] summary{margin-bottom:8px}
+  #list{list-style:none;margin:0;padding:0;overflow-y:auto;flex:1 1 200px;min-height:120px}
+  #list li{display:flex;align-items:center;border-bottom:1px solid var(--line);content-visibility:auto;contain-intrinsic-height:61px}
+  #list li.on{box-shadow:inset 4px 0 var(--hot);background:color-mix(in srgb,var(--hot) 9%,transparent)}
+  #list .open{flex:1;display:grid;grid-template-columns:44px minmax(0,1fr);gap:12px;align-items:center;text-align:start;border:0;background:none;padding:8px 8px 8px 16px;border-radius:0;outline-offset:-3px}
+  #list canvas{width:44px;height:44px;background:repeating-conic-gradient(#ff00dc 0 25%,#111 0 50%) 0 0/22px 22px;display:block}
+  #list b{display:block;font-weight:500;line-height:1.25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  #list small{display:block;font-size:14px;color:var(--dim);line-height:1.3}#list .fail small{color:var(--bad)}
+  #list .x{border:0;background:none;padding:0;width:44px;font-size:20px;color:var(--dim)}
+  #empty{padding:26px 18px;flex:1;display:grid;gap:14px;align-content:center;justify-items:center;text-align:center}
+  #empty i{width:88px;height:88px;background:repeating-conic-gradient(#ff00dc 0 25%,#111 0 50%) 0 0/44px 44px}
+  progress{width:100%;height:8px;accent-color:var(--hot);display:block}
+  #foot{border:0;border-top:1px solid var(--line)}
+  #drop{position:fixed;inset:0;z-index:9;display:grid;place-items:center;background:repeating-conic-gradient(#ff00dc 0 25%,#111 0 50%) 0 0/160px 160px;pointer-events:none}
+  #drop span{background:#111;color:#fff;font:700 34px/1.1 "Barlow Semi Condensed",sans-serif;padding:18px 28px}
+  @media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}#view{height:52vh;min-height:300px}aside{height:auto;border-left:0}#list{max-height:none;overflow:visible}.bar strong{flex-basis:100%}}
+  </style>
+  <aside aria-label="Textures and settings">
+    <div class="sec">
+      <div class="row"><span id="as">Save as</span><div class="seg" role="radiogroup" aria-labelledby="as" style="flex:0 1 250px">
+        <label><input type="radio" name="type" value="tga" checked>TGA</label><label><input type="radio" name="type" value="png">PNG</label><label><input type="radio" name="type" value="webp">WebP</label></div>
+      </div>
+      <details id="more">
+        <summary>Repair settings</summary>
+        <label class="row">Method <select id="method"><option value="cnn">Neural network</option><option value="classic">Smoothing only</option><option value="none">Convert only</option></select></label>
+        <label class="row" id="strengthRow">Strength <input type="range" id="strength" min="0" max="100" step="5" value="100"><output id="strengthOut">100%</output></label>
+        <label class="row" id="qualityRow" hidden>WebP quality <input type="range" id="quality" min="50" max="100" value="100"><output id="qualityOut">Lossless</output></label>
+        <label class="check"><input type="checkbox" id="every" checked>Every frame, cubemap face and slice</label>
+        <label class="check"><input type="checkbox" id="alpha" checked>Keep the alpha channel</label>
+        <label class="check"><input type="checkbox" id="renorm" checked>Renormalise normal maps</label>
+      </details>
+    </div>
+    <div id="empty"><i aria-hidden="true"></i><p>No textures yet. Drop VTFs or a zip anywhere on this page.</p><p class="dim">The brick wall is a made-up sample.</p></div>
+    <ul id="list" hidden></ul>
+    <div class="sec" id="foot" hidden>
+      <div><p id="status" role="status"></p><progress id="prog" max="1" value="0"></progress></div>
+      <div class="row"><button class="main" id="save" style="flex:1">Save all</button><button id="clear">Clear</button></div>
+    </div>
+  </aside>
+</main>
+<div id="drop" hidden><span>Drop to repair</span></div>
+<script type="module" src="./app.js"></script>
+</body>
+</html>
