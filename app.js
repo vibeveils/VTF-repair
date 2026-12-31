@@ -232,7 +232,7 @@ $('every').onchange = e => { set('every', e.target.checked); redoSoon(); };
 $('renorm').onchange = e => { set('renorm', e.target.checked); redoSoon(); };
 
 // ------------------------------------------------ before and after viewer
-const cv = $('stage'), ctx = cv.getContext('2d'), V = { split: 0.5, z: 1, x: 0, y: 0, fit: true, w: 0, h: 0, before: null, after: null, turn: 0, alpha: false, key: '' };
+const cv = $('stage'), ctx = cv.getContext('2d'), V = { split: 0.5, z: 1, x: 0, y: 0, fit: true, w: 0, h: 0, before: null, after: null, turn: 0, alpha: false, diff: false, px: null, delta: null };
 function heading() {
   const it = current, v = it.vtf, t = $('title'), info = it.state === 'fail' ? it.error : v ? `${v.width} × ${v.height} ${v.format}, VTF ${v.version}` : 'Waiting';
   t.replaceChildren(it.name.split('/').pop() + '.vtf', el('span', { className: 'dim', textContent: (it === sample ? 'Sample. ' : '') + info + (it.state === 'work' ? '. Repairing…' : '') }));
@@ -246,7 +246,7 @@ async function show(it, scroll) {
   const n = old < it.results.length ? old : 0; if (many) pick.value = n;
   const res = it.results[n];
   $('alphaView').hidden = !res?.alpha; if (!res?.alpha) { V.alpha = false; $('alphaView').setAttribute('aria-pressed', false); }
-  if (!res) { if (fresh || it.state === 'fail') { V.before = V.after = null; draw(); } return; }
+  if (!res) { if (fresh || it.state === 'fail') { V.before = V.after = V.px = V.delta = null; draw(); } return; }
   try {
     const bytes = await it.read(), [a, b] = await Promise.all([restore(it.vtf, bytes, it.vtf.images[n], { method: 'none', strength: 1 }, { first: true }), inflate(res.packed)]);
     if (turn !== V.turn) return;
@@ -255,7 +255,7 @@ async function show(it, scroll) {
       for (let i = 0; i < d.data.length; i += 4) { for (let k = 0; k < 3; k++) d.data[i + k] = px[i + (V.alpha ? 3 : k)]; d.data[i + 3] = 255; }
       c.getContext('2d').putImageData(d, 0, 0); return c;
     };
-    V.before = face(a); V.after = face(b);
+    V.before = face(a); V.after = face(b); V.px = [a, b]; V.delta = null;
     if (V.w !== w || V.h !== h || V.of !== it) { V.fit = true; V.w = w; V.h = h; V.of = it; }
     draw();
   } catch (e) { if (turn === V.turn) hint(e.message); }
@@ -263,19 +263,36 @@ async function show(it, scroll) {
 $('which').onchange = () => show(current);
 $('alphaView').onclick = e => { V.alpha = !V.alpha; e.currentTarget.setAttribute('aria-pressed', V.alpha); show(current); };
 
+$('diffView').onclick = e => { V.diff = !V.diff; e.currentTarget.setAttribute('aria-pressed', V.diff); draw(); };
+
+// How far each channel moved, made brighter so that small repairs can be seen. Black means unchanged.
+const GAIN = 24;
+function difference() {
+  const [a, b] = V.px, c = el('canvas', { width: V.w, height: V.h }), d = new ImageData(V.w, V.h);
+  let same = true;
+  for (let i = 0; i < d.data.length; i += 4) {
+    for (let k = 0; k < 3; k++) { const j = i + (V.alpha ? 3 : k), v = Math.abs(a[j] - b[j]); if (v) same = false; d.data[i + k] = v * GAIN; }
+    d.data[i + 3] = 255;
+  }
+  c.getContext('2d').putImageData(d, 0, 0);
+  return { img: c, same };
+}
+
 function draw() {
   const W = cv.clientWidth, H = cv.clientHeight, r = devicePixelRatio || 1;
   if (cv.width !== Math.round(W * r) || cv.height !== Math.round(H * r)) { cv.width = Math.round(W * r); cv.height = Math.round(H * r); }
   ctx.setTransform(r, 0, 0, r, 0, 0); ctx.clearRect(0, 0, W, H);
   const cut = Math.round(V.split * W); $('split').style.left = cut + 'px'; $('split').setAttribute('aria-valuenow', Math.round(V.split * 100));
-  $('split').hidden = !V.before; cv.classList.toggle('zoomed', !V.fit);
-  for (const t of document.querySelectorAll('.tag')) t.hidden = !V.before;
+  $('split').hidden = !V.before || V.diff; cv.classList.toggle('zoomed', !V.fit);
+  $('tagA').hidden = !V.before; $('tagB').hidden = !V.before || V.diff;
   if (!V.before) return;
+  if (V.diff) V.delta ??= difference();
+  $('tagA').textContent = !V.diff ? 'Before' : V.delta.same ? 'No difference' : `Difference, ${GAIN}× brighter`;
   if (V.fit) V.z = Math.min(W / V.w, H / V.h, 32);
   const w = V.w * V.z, h = V.h * V.z;
   V.x = w <= W ? (W - w) / 2 : Math.min(0, Math.max(W - w, V.x)); V.y = h <= H ? (H - h) / 2 : Math.min(0, Math.max(H - h, V.y));
   ctx.imageSmoothingEnabled = V.z * r < 1; ctx.imageSmoothingQuality = 'high';
-  for (const [img, a, b] of [[V.before, 0, cut], [V.after, cut, W]]) { ctx.save(); ctx.beginPath(); ctx.rect(a, 0, b - a, H); ctx.clip(); ctx.drawImage(img, V.x, V.y, w, h); ctx.restore(); }
+  for (const [img, a, b] of V.diff ? [[V.delta.img, 0, W]] : [[V.before, 0, cut], [V.after, cut, W]]) { ctx.save(); ctx.beginPath(); ctx.rect(a, 0, b - a, H); ctx.clip(); ctx.drawImage(img, V.x, V.y, w, h); ctx.restore(); }
 }
 function zoom(f, cx = cv.clientWidth / 2, cy = cv.clientHeight / 2) {
   if (!V.before) return;
@@ -283,7 +300,12 @@ function zoom(f, cx = cv.clientWidth / 2, cy = cv.clientHeight / 2) {
   V.x = cx - (cx - V.x) * z / V.z; V.y = cy - (cy - V.y) * z / V.z; V.fit = V.z * f < z; V.z = z; draw();
 }
 $('in').onclick = () => zoom(2); $('out').onclick = () => zoom(0.5); $('fit').onclick = () => { V.fit = true; draw(); };
-cv.addEventListener('wheel', e => { if (!e.ctrlKey && !e.metaKey) return; e.preventDefault(); const b = cv.getBoundingClientRect(); zoom(Math.exp(-Math.max(-50, Math.min(50, e.deltaY)) * 0.01), e.clientX - b.left, e.clientY - b.top); }, { passive: false });
+$('view').addEventListener('wheel', e => {
+  if (!V.before || (V.fit && e.deltaY > 0 && !e.ctrlKey)) return;          // already zoomed out: let the page scroll
+  e.preventDefault();
+  const b = cv.getBoundingClientRect(), d = e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1);
+  zoom(Math.exp(-Math.max(-150, Math.min(150, d)) * (e.ctrlKey ? 0.01 : 0.0025)), e.clientX - b.left, e.clientY - b.top);
+}, { passive: false });
 cv.addEventListener('dblclick', e => { const b = cv.getBoundingClientRect(); zoom(2, e.clientX - b.left, e.clientY - b.top); });
 let grab = null;
 cv.onpointerdown = e => { if (V.fit || e.button) return; grab = [e.clientX - V.x, e.clientY - V.y]; cv.setPointerCapture(e.pointerId); cv.classList.add('pan'); };

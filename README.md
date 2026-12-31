@@ -4,12 +4,14 @@ A web app that cleans up DXT compression damage (blocking, colour banding, hue s
 
 Everything runs in the browser. Textures are never uploaded; the only outside request is for a Google font.
 
-![Before and after view of a sample brick texture](screenshot.png)
+![Before and after view of a sample brick texture](docs/screenshot.png)
 
 ## Features
 
 - Drop in one VTF, several, a folder, or a zip (zips inside zips work too)
-- Compare before and after with a draggable divider, zoom and an alpha view
+- Compare before and after with a draggable divider and an alpha view
+- Scroll over the image to zoom in on the pointer, and drag to pan
+- Show the difference between before and after, amplified 24×
 - Save a whole batch as one zip, with the folder structure kept
 - Handles animated textures, cubemaps and volume textures
 - Detects normal maps and renormalises them after repair
@@ -26,6 +28,17 @@ python -m http.server 8000
 Then open <http://localhost:8000>. Any static host works, including GitHub Pages.
 
 You need a recent browser with WebAssembly SIMD, module workers and `CompressionStream`. It has been tested in Chromium only.
+
+## Command line
+
+The original Python tool that this app is ported from is in [`python/`](python/). Use it for scripting or for retraining the network. It needs Python 3.9+:
+
+```
+pip install numpy pillow
+python python/vtf_restore.py materials/ -o restored/ -f webp
+```
+
+See [`python/README.md`](python/README.md) for all options.
 
 ## Settings
 
@@ -61,12 +74,9 @@ The network is an 8-layer residual CNN with about 58,000 parameters. It was trai
 - Output is an image, not a new `.vtf` file.
 - A single download zip can't exceed 4 GB.
 
-## Differences from the Python tool
+## Matching the Python tool
 
-This is a port of the `vtf_restore` command-line tool. In 86 comparisons across formats and methods, results matched to within one brightness level out of 255, apart from the rebuilt Z channel of noise-filled ATI2N normal maps and two deliberate changes:
-
-- Fully opaque and fully transparent alpha values that are stored exactly stay exact. The original could turn 255 into 254 near cutout edges.
-- ATI1N textures stay neutral grey. The original could tint them slightly.
+This is a port of the `vtf_restore` command-line tool in `python/`. In 86 comparisons across formats and methods, results matched to within one brightness level out of 255.
 
 ## Files
 
@@ -79,15 +89,16 @@ This is a port of the `vtf_restore` command-line tool. In 86 comparisons across 
 | `model.js` | Generated: compiled kernel and network weights |
 | `sample.js` | The sample texture shown on first load |
 | `webp_enc.js`, `webp_wasm.js` | WebP encoder |
+| `python/` | The original command-line tool, network weights, training and test scripts |
 | `tools/` | Kernel source and the script that generates `model.js` |
 
 ## Rebuild the model file
 
-Only needed if you change the kernel or retrain the network. Retraining itself is done with the Python tool.
+Only needed if you change the kernel or retrain the network. Retraining is done with `python/train.py`.
 
 ```
 pip install numpy ziglang
-python tools/build_model.py path/to/dxt_restore_weights.npz
+python tools/build_model.py python/dxt_restore_weights.npz
 ```
 
 ## Credits

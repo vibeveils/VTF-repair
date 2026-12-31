@@ -64,11 +64,12 @@ button[aria-pressed=true]{border-color:var(--hot);color:var(--hot);font-weight:6
       <strong id="title"></strong>
       <select id="which" aria-label="Frame or face" hidden></select>
       <button class="wide" id="alphaView" aria-pressed="false" hidden>Alpha</button>
+      <button class="wide" id="diffView" aria-pressed="false">Show difference</button>
       <button id="out" aria-label="Zoom out">−</button><button class="wide" id="fit">Fit</button><button id="in" aria-label="Zoom in">+</button>
     </div>
     <div id="view">
       <canvas id="stage"></canvas>
-      <span class="tag" style="left:12px">Before</span><span class="tag" style="right:12px">After</span>
+      <span class="tag" id="tagA" style="left:12px">Before</span><span class="tag" id="tagB" style="right:12px">After</span>
       <div id="split" role="slider" tabindex="0" aria-label="Before and after divider" aria-valuemin="0" aria-valuemax="100"></div>
       <p id="note" role="status" hidden></p>
     </div>
