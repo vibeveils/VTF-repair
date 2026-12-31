@@ -4,7 +4,7 @@ A web app that cleans up DXT compression damage (blocking, colour banding, hue s
 
 Everything runs in the browser. Textures are never uploaded; the only outside request is for a Google font.
 
-![Before and after view of a sample brick texture](docs/screenshot.png)
+![Before and after view of a sample brick texture](screenshot.png)
 
 ## Features
 
